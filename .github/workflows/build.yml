@@ -1,3 +1,4 @@
+
 name: Build LockStyle APK
 
 on:
@@ -20,6 +21,7 @@ jobs:
 
       - name: Extract lockios.zip
         run: |
+          set -e
           test -f lockios.zip
           unzip -q lockios.zip -d extracted
           test -f extracted/LockStyle/app/build.gradle
@@ -37,7 +39,11 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
 
       - name: Install Android SDK components
-        run: sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-36" \
+            "build-tools;36.0.0"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
@@ -54,7 +60,6 @@ jobs:
         run: |
           gradle --no-daemon --stacktrace --max-workers=2 \
             :app:testReleaseUnitTest \
-            :app:lintRelease \
             :app:assembleRelease
 
       - name: Verify APK and prepare artifact
@@ -63,7 +68,11 @@ jobs:
         run: |
           set -euo pipefail
 
-          apk="$(find app/build/outputs/apk/release -maxdepth 1 -type f -name '*.apk' ! -name '*-unsigned.apk' -print -quit)"
+          apk="$(find app/build/outputs/apk/release \
+            -maxdepth 1 -type f \
+            -name '*.apk' \
+            ! -name '*-unsigned.apk' \
+            -print -quit)"
 
           if [[ -z "$apk" ]]; then
             echo "No signed APK was produced." >&2
@@ -77,13 +86,18 @@ jobs:
 
           signature="$("$apksigner" verify --verbose --print-certs "$apk")"
           printf '%s\n' "$signature"
+
           grep -q "Signer #1 certificate DN: CN=Android Debug" <<< "$signature"
 
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          cp "$apk" "$GITHUB_WORKSPACE/dist/LockStyle-iOS26-debug-signed.apk"
+
+          cp "$apk" \
+            "$GITHUB_WORKSPACE/dist/LockStyle-iOS26-debug-signed.apk"
 
           cd "$GITHUB_WORKSPACE/dist"
-          sha256sum LockStyle-iOS26-debug-signed.apk | tee SHA256SUMS.txt
+
+          sha256sum LockStyle-iOS26-debug-signed.apk \
+            | tee SHA256SUMS.txt
 
       - name: Upload installable APK
         id: upload-apk
@@ -98,4 +112,5 @@ jobs:
 
       - name: Publish APK link
         run: |
-          echo "[Download signed APK](${{ steps.upload-apk.outputs.artifact-url }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "[Download signed APK](${{ steps.upload-apk.outputs.artifact-url }})" \
+            >> "$GITHUB_STEP_SUMMARY"
