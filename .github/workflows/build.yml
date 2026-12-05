@@ -22,20 +22,48 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Extract project ZIP
+      - name: Inspect and Extract ZIP
+        shell: bash
         run: |
-          unzip -q LockStyle-iOS26-Corrected-DebugSigned-CI.zip -d extracted
-          echo "ZIP extracted successfully"
-          find extracted -maxdepth 4 -type f -name gradlew
+          set -e
 
-      - name: Build Debug APK
-        run: |
-          WRAPPER=$(find extracted -type f -name gradlew -print -quit)
-          if [ -z "$WRAPPER" ]; then
-            echo "ERROR: Gradle wrapper not found"
+          ZIP="LockStyle-iOS26-Corrected-DebugSigned-CI.zip"
+
+          if [ ! -f "$ZIP" ]; then
+            echo "::error::ZIP file not found!"
+            ls -la
             exit 1
           fi
-          PROJECT_DIR=$(dirname "$WRAPPER")
+
+          echo "=== ZIP CONTENTS ==="
+          unzip -Z1 "$ZIP" | head -n 200
+
+          mkdir -p extracted
+          unzip -q "$ZIP" -d extracted
+
+          echo "=== SEARCHING FOR GRADLE FILES ==="
+          find extracted -type f \( \
+            -name gradlew -o \
+            -name settings.gradle -o \
+            -name settings.gradle.kts -o \
+            -name build.gradle -o \
+            -name build.gradle.kts \
+          \) -print
+
+          WRAPPER=$(find extracted -type f -name gradlew -print -quit)
+
+          if [ -z "$WRAPPER" ]; then
+            echo "::error::Gradle wrapper not found."
+            echo "=== EXTRACTED DIRECTORY STRUCTURE ==="
+            find extracted -maxdepth 5 -print | head -n 300
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$(dirname "$WRAPPER")" >> "$GITHUB_ENV"
+
+      - name: Build Debug APK
+        shell: bash
+        run: |
           cd "$PROJECT_DIR"
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
